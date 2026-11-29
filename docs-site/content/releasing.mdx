@@ -1,0 +1,102 @@
+---
+title: Releasing
+description: The Release wallet workflow, its six native targets, and the version rules for publishing.
+---
+
+# Releasing
+
+This page summarizes [RELEASING.md](https://github.com/Mesh-LLM/lexe-wallet-plugin/blob/main/RELEASING.md)
+and [RELEASE_NOTES.md](https://github.com/Mesh-LLM/lexe-wallet-plugin/blob/main/RELEASE_NOTES.md),
+which stay the source of record for the release procedure. Releases require
+human approval: the repository rules forbid publishing releases without it.
+
+## The Release wallet workflow
+
+`.github/workflows/release.yml` runs on PRs (build only) and on
+`workflow_dispatch` with a `publish` boolean input. It runs the full Rust
+checks and test suite, builds natively on six GitHub-hosted runners, packages
+the installer archive, verifies its checksum/metadata/executable, and uploads
+artifacts. No tests provision wallets, contact live wallet services or move
+money. Native build coverage does not imply live wallet qualification on each
+platform.
+
+| Target | Runner | Archive |
+| --- | --- | --- |
+| `aarch64-apple-darwin` | `macos-15` | `.tar.gz` |
+| `x86_64-apple-darwin` | `macos-15-intel` | `.tar.gz` |
+| `x86_64-unknown-linux-gnu` | `ubuntu-22.04` | `.tar.gz` |
+| `aarch64-unknown-linux-gnu` | `ubuntu-24.04-arm` | `.tar.gz` |
+| `x86_64-pc-windows-msvc` | `windows-2022` | `.zip` |
+| `aarch64-pc-windows-msvc` | `windows-11-arm` | `.zip` |
+
+Archives are named `lexe-wallet-v<version>-<target>.tar.gz` (or `.zip` on
+Windows) and contain the native executable plus `plugin.toml` (packaging also
+includes `README.md` and `LICENSE`), with a `.sha256` sidecar each — twelve
+files in total. Consumers need no Rust compiler. Merely copying an executable
+beside an app is not plugin registration: app integrators install the
+archives through Mesh's plugin installer.
+
+## Dispatch
+
+On-demand build without publication:
+
+```sh
+gh workflow run release.yml --repo Mesh-LLM/lexe-wallet --ref <reviewed-ref> -f publish=false
+```
+
+Publish the reviewed commit:
+
+```sh
+gh workflow run release.yml --repo Mesh-LLM/lexe-wallet --ref <reviewed-ref> -f publish=true
+```
+
+(RELEASING.md still names the pre-rename `Mesh-LLM/lexe-wallet` slug; this
+repository is now `Mesh-LLM/lexe-wallet-plugin`.) Workflow dispatch is
+available in the UI once the workflow is on the default branch, and it can
+then target a reviewed branch. **Never dispatch unreviewed code with
+`publish=true`: the final job has release-write permission.**
+
+## Publication rules
+
+- Keep `Cargo.toml`, the `Cargo.lock` package version and `plugin.toml`
+  synchronized before releasing, and update `RELEASE_NOTES.md`. The version
+  determines the `v<version>` tag.
+- The publish job waits for all six builds, verifies all twelve files,
+  creates a draft release with assets, then makes it public.
+- Existing releases are not overwritten. If upload/publication fails, inspect
+  the private draft, delete that draft and its tag explicitly, and retry. Do
+  not delete or mutate a published release to rerun it — increment the
+  version instead.
+
+## Manual native builds
+
+Build on native machines for each target; the packager intentionally does not
+guess cross-build targets. Install Rust 1.97.0 (with rustfmt/clippy), Python
+3.11+, just 1.58.0, and the platform C/C++ toolchain: Xcode command-line
+tools on macOS, a C compiler/CMake on Linux, or Visual Studio C++ build
+tools/CMake on Windows.
+
+```sh
+just check
+just test
+just package
+just verify-package <native-target-triple>
+just clean
+```
+
+`just package` packages the native host platform only; other targets must be
+built and validated on their platforms. Collect all archives and sidecars in
+`dist/`, then `python3 scripts/release.py` performs the same all-platform
+verification and publication (requires `gh` auth).
+
+Platform notes from RELEASE_NOTES.md: macOS requires 13.3 or later; Linux
+x86_64 builds on Ubuntu 22.04 and ARM64 on Ubuntu 24.04; Windows uses MSVC.
+Artifacts are not notarized or Authenticode-signed. Live paid inference was
+verified between two Apple Silicon Macs with the external wallet provider.
+
+## Safety rules that survive a release
+
+Keep existing wallet data outside the plugin installation directory, enable
+only one wallet provider, and remember that installation and funding never
+imply spending authorization — see [State and Safety](/safety/). Never run a
+smoke test against an existing funded profile.
