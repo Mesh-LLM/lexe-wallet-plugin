@@ -1,0 +1,124 @@
+---
+title: Getting Started
+description: Install the wallet with the payer plugin, pick a profile, and run your first wallet commands.
+---
+
+# Install and use the wallet
+
+This guide covers installation and the first wallet operations. Everything
+here comes from the repository
+[README](https://github.com/Mesh-LLM/lexe-wallet-plugin/blob/main/README.md),
+which stays the source of record. The wallet is
+**preview / early access**: opening it can provision a mainnet wallet and
+sending moves real money, so read [State and Safety](/safety/) before the
+first wallet operation.
+
+## Requirements
+
+- mesh-llm `main` at `b63cea23c` or later, or the first release after
+  v0.78.0, which moved payments out of the node into plugins.
+- The [`pay-lightning`](https://github.com/Mesh-LLM/ln-payments-plugin)
+  plugin. A wallet does nothing on its own: paid inference comes from
+  `pay-lightning`, which reaches this wallet through the host.
+- A released installer archive for your platform — see the release assets.
+  A packaged target is not proof of live-money qualification.
+
+## Install
+
+Install both plugins together:
+
+```sh
+mesh-llm plugins install Mesh-LLM/lexe-wallet-plugin Mesh-LLM/ln-payments-plugin
+```
+
+Restart your normal mesh node. Installed, enabled plugins are discovered by
+the host — no manual executable path or built-in Lexe feature is needed.
+
+### Choose the profile before the first wallet operation
+
+Payment state lives next to your config: an explicit
+`--config /absolute/path/payer/config.toml` stores payment state in
+`/absolute/path/payer/payments/`, not under a separately changed `HOME`.
+The host supplies `payments/wallets/lexe-wallet/` to this plugin. Keep the
+same config path on the node and all wallet commands.
+
+An explicit wallet selection is optional:
+
+```toml
+[payments]
+wallet = "lexe-wallet"
+```
+
+## First commands
+
+Start the node, then run wallet commands in another terminal:
+
+```sh
+CONFIG="/absolute/path/payer/config.toml" # existing, selected config
+mesh-llm --config "$CONFIG" client --console 3131
+```
+
+```sh
+CONFIG="/absolute/path/payer/config.toml"
+mesh-llm --config "$CONFIG" wallet --port 3131 policy
+mesh-llm --config "$CONFIG" wallet --port 3131 get-balance
+# Only if funding is needed: create an invoice, then pay it from another wallet.
+mesh-llm --config "$CONFIG" wallet --port 3131 fund-wallet --amount-sats 1000
+mesh-llm --config "$CONFIG" wallet --port 3131 get-transactions --limit 20
+```
+
+Every command, option and default is in the
+[Wallet Commands](/commands/) reference.
+
+## Authorize spending
+
+A fresh profile is **free-only**. Funding does not authorize inference
+spending; `fund-wallet` only creates an invoice, and 1 sat equals 1,000 msat.
+The policy persists across restarts. To explicitly authorize automatic paid
+inference within a budget:
+
+```sh
+CONFIG="/absolute/path/payer/config.toml"
+mesh-llm --config "$CONFIG" wallet --port 3131 policy --mode automatic --daily-budget-sats 100
+```
+
+Disable new automatic inference spending again with
+`policy --mode free-only`. An explicit send separately authorizes payment:
+
+```sh
+mesh-llm --config "$CONFIG" wallet --port 3131 send 'lnbc...' --max-fee-msat 1000
+# Amount-less invoices additionally require --amount-msat AMOUNT.
+```
+
+Replace the invoice only when you are ready to pay it.
+
+## What happens on first open
+
+Installation and startup do **not** provision a wallet. The first host
+`wallet_open` request does — and even `get-balance` can trigger it, which is
+why the [profile and state checks](/safety/) matter before the first
+operation. The host supplies `MESH_LLM_PLUGIN_NAME`,
+`MESH_LLM_PLUGIN_ENDPOINT` and the transport; the plugin advertises
+`wallet.v1`, not MCP payment tools.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+| --- | --- |
+| Command fails to connect | Wallet-dependent commands require the running node; `--port` is its management port, not the OpenAI port. |
+| "wallet is already open" | Another process holds the wallet directory lock; use the running node's wallet API. |
+| Wallet will not open on an old profile | The profile is pinned to the previous built-in provider `wallet-lexe`; see [State and Safety](/safety/). |
+| Paid requests fail with 503 | Buyer and seller run different mesh-llm releases while the wire protocol is preview; align releases. Retryable. |
+
+## Local archive install for testing
+
+For an isolated test profile you can install a locally built archive:
+
+```sh
+mesh-llm plugins install --name lexe-wallet --version 0.1.0 --archive dist/lexe-wallet-v0.1.0-<target>.tar.gz
+```
+
+Consult `mesh-llm plugins install --help` for the local name options for your
+version. **Never run a smoke test against an existing funded profile.**
+Automated tests use synthetic data and must not provision wallets or move
+money; live money tests require separate authorization.

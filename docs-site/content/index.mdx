@@ -1,0 +1,98 @@
+---
+title: Lexe wallet plugin
+description: A standalone Lexe Lightning wallet serving mesh-llm's wallet.v1 capability for paid inference.
+---
+
+# Lexe wallet for mesh-llm
+
+The `lexe-wallet` plugin is a standalone external
+[mesh-llm](https://github.com/Mesh-LLM/mesh-llm) plugin that implements a
+[Lexe](https://lexe.trade) Lightning wallet for payments. It serves the
+`wallet.v1` capability from its own process; mesh-llm keeps the budgets, the
+ledger and recovery policy, and the companion
+[`pay-lightning`](https://github.com/Mesh-LLM/ln-payments-plugin) plugin bills
+inference through the host.
+
+> This wallet is **preview / early access** and an example under exploration.
+> The mesh payment wire protocol may change between releases without a version
+> bump: paid requests can fail (typically as a retryable 503) unless buyer and
+> seller run the same mesh-llm release. Free inference is unaffected. Opening
+> the wallet can provision a **mainnet** wallet and sending moves **real
+> money** — protect recovery material and use small amounts.
+
+## Why use it
+
+- **Paid inference without the built-in wallet.** The mesh-llm release after
+  v0.78.0 moved payments out of the node into plugins. This plugin is the Lexe
+  backend for that model; no manual executable path or built-in Lexe feature
+  is needed.
+- **mesh-llm keeps the policy.** Spending mode, budgets, the ledger and
+  identity pinning stay with the host. The plugin has no ledger or budget
+  policy of its own.
+- **Reusable library.** The `mesh-wallet-lexe` crate separates the Lexe
+  backend from the thin plugin binary, so a future host can opt in to
+  build-time embedding.
+
+## The shortest working example
+
+A wallet does nothing on its own: install it together with the payer, restart
+your node, then run wallet commands through the running node. See
+[Getting Started](/getting-started/) for the full walkthrough.
+
+```sh
+mesh-llm plugins install Mesh-LLM/lexe-wallet-plugin Mesh-LLM/ln-payments-plugin
+```
+
+```sh
+CONFIG="/absolute/path/payer/config.toml" # existing, selected config
+mesh-llm --config "$CONFIG" client --console 3131
+```
+
+```sh
+CONFIG="/absolute/path/payer/config.toml"
+mesh-llm --config "$CONFIG" wallet --port 3131 policy
+mesh-llm --config "$CONFIG" wallet --port 3131 get-balance
+```
+
+A fresh profile is **free-only**: funding the wallet does not authorize
+inference spending. Explicitly opt in within a budget with `policy --mode
+automatic --daily-budget-sats 100` — see [Wallet Commands](/commands/).
+
+## What it does internally
+
+The host launches the `lexe-wallet` executable through its plugin manager and
+supplies the plugin name, endpoint and transport. The plugin advertises
+`wallet.v1`, not MCP payment tools, and serves wallet requests on the
+host-supplied endpoint until the host closes the connection. Opening a wallet
+means generating or loading `seedphrase.txt`, taking an exclusive directory
+lock, and provisioning through the Lexe SDK (pinned to 0.1.24). Details in
+[Architecture](/architecture/).
+
+## What commonly goes wrong
+
+- **Pinned profiles do not migrate automatically.** Existing wallets pinned to
+  the old built-in name `wallet-lexe` will not open with `lexe-wallet`; the
+  provider names differ even though the seed format is the same. Read
+  [State and Safety](/safety/) **before** the first wallet operation.
+- **Funding is not authorization.** `fund-wallet` only creates an invoice;
+  automatic paid inference needs an explicit policy change.
+- **Wrong port.** `--port` is the node's management port, not the OpenAI port,
+  and wallet commands need the node running.
+- **Uncertain payments.** After a possibly submitted payment, errors stay
+  uncertain; recovery uses the payment hash and a send is never blindly
+  retried.
+
+## Where the exact options live
+
+- [Wallet Commands](/commands/) — every wallet subcommand, option and default.
+- The repository [README](https://github.com/Mesh-LLM/lexe-wallet-plugin/blob/main/README.md)
+  is the source of record; these pages mirror it.
+- [Releasing](/releasing/) — the release workflow, targets and version rules.
+
+## Learn
+
+- [Install and use](/getting-started/)
+- [Wallet command reference](/commands/)
+- [How it works](/architecture/)
+- [State, pins and recovery](/safety/)
+- [Cut a release](/releasing/)
