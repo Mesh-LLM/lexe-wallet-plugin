@@ -127,6 +127,12 @@ with Unix permissions. Back up that seed securely; do not put it in plugin
 packages, logs or repositories. Windows permissions need platform validation.
 Plugin removal must not remove host wallet state.
 
+The wallet also sends and receives on-chain, so `pay-lightning` can fund a
+Bitcoin bond from its on-chain balance and sweep the bond back into it. That
+balance is separate from the Lightning balance. An on-chain send is retried with
+its payment ID, which Lexe answers with the existing payment instead of paying
+again.
+
 After a possibly submitted payment, errors remain uncertain and recovery uses
 the payment hash; never blindly retry a send. A plugin process is trusted local
 code, not a sandbox. Do not enable two wallet providers for the same profile.

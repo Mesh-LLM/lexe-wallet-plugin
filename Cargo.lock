@@ -1897,7 +1897,7 @@ dependencies = [
 [[package]]
 name = "mesh-llm-wallet"
 version = "0.1.2"
-source = "git+https://github.com/Mesh-LLM/ln-payments-plugin.git?rev=152160195a0ea7175d058bc4606bba071b206393#152160195a0ea7175d058bc4606bba071b206393"
+source = "git+https://github.com/Mesh-LLM/ln-payments-plugin.git?rev=933b029a12e94d8e871b147520afa8513a84383a#933b029a12e94d8e871b147520afa8513a84383a"
 dependencies = [
  "anyhow",
  "async-trait",
