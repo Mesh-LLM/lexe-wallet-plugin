@@ -34,6 +34,7 @@ impl WalletBackend for LexeBackend {
             created: opened.created,
             features: WalletFeatures {
                 amountless_invoices: true,
+                onchain: true,
             },
         })
     }
