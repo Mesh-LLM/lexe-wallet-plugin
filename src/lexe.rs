@@ -14,6 +14,7 @@ use lexe::types::auth::{CredentialsRef, RootSeed};
 use lexe::types::bitcoin::Amount;
 use lexe::types::command::CreateInvoiceRequest;
 use lexe::types::payment::{Payment, PaymentDirection, PaymentFilter, PaymentHash, PaymentKind};
+use lexe::util::ByteArray;
 use lexe::wallet::LexeWallet;
 use lexe_api_core::def::UserNodeRunApi;
 use lexe_api_core::models::command::{PayInvoicePreflightRequest, PayInvoiceRequest};
@@ -127,6 +128,11 @@ impl LexeProvider {
             status_msg: Some(payment.status_msg),
             created_at_ms: payment.created_at.to_millis(),
             settled_at_ms: payment.finalized_at.map(|time| time.to_millis()),
+            // `to_hex`, because the preimage's `Display` is redacted.
+            preimage: payment
+                .preimage
+                .filter(|_| status == PaymentStatus::Succeeded)
+                .map(|preimage| preimage.to_hex()),
         }
     }
 }
