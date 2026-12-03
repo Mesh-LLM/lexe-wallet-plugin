@@ -1814,12 +1814,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "mesh-llm-config"
+version = "0.78.0"
+source = "git+https://github.com/Mesh-LLM/mesh-llm.git?rev=8d03dea45#8d03dea4555cbb1ac7cdfce7b9fe1a284f55fb76"
+dependencies = [
+ "anyhow",
+ "dirs",
+ "libc",
+ "mesh-llm-types",
+ "semver",
+ "serde",
+ "serde_json",
+ "skippy-native-runtime",
+ "skippy-protocol",
+ "toml",
+ "toml_edit",
+ "url",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "mesh-llm-plugin"
-version = "0.77.0"
-source = "git+https://github.com/Mesh-LLM/mesh-llm?rev=51fd00a99806afa1bc1db0abbedc5d0702c9900b#51fd00a99806afa1bc1db0abbedc5d0702c9900b"
+version = "0.78.0"
+source = "git+https://github.com/Mesh-LLM/mesh-llm.git?rev=8d03dea45#8d03dea4555cbb1ac7cdfce7b9fe1a284f55fb76"
 dependencies = [
  "anyhow",
  "async-trait",
+ "mesh-llm-config",
  "prost",
  "prost-build",
  "protoc-bin-vendored",
@@ -1862,9 +1883,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesh-llm-types"
+version = "0.78.0"
+source = "git+https://github.com/Mesh-LLM/mesh-llm.git?rev=8d03dea45#8d03dea4555cbb1ac7cdfce7b9fe1a284f55fb76"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "skippy-model-artifact",
+]
+
+[[package]]
 name = "mesh-llm-wallet"
-version = "0.77.0"
-source = "git+https://github.com/Mesh-LLM/mesh-llm?rev=51fd00a99806afa1bc1db0abbedc5d0702c9900b#51fd00a99806afa1bc1db0abbedc5d0702c9900b"
+version = "0.1.2"
+source = "git+https://github.com/Mesh-LLM/ln-payments-plugin.git?rev=152160195a0ea7175d058bc4606bba071b206393#152160195a0ea7175d058bc4606bba071b206393"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2890,6 +2923,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_spanned"
+version = "1.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
 name = "serde_urlencoded"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2998,6 +3040,58 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "skippy-model-artifact"
+version = "0.78.0"
+source = "git+https://github.com/Mesh-LLM/mesh-llm.git?rev=8d03dea45#8d03dea4555cbb1ac7cdfce7b9fe1a284f55fb76"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "serde",
+ "serde_json",
+ "skippy-model-ref",
+]
+
+[[package]]
+name = "skippy-model-ref"
+version = "0.78.0"
+source = "git+https://github.com/Mesh-LLM/mesh-llm.git?rev=8d03dea45#8d03dea4555cbb1ac7cdfce7b9fe1a284f55fb76"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "skippy-native-runtime"
+version = "0.78.0"
+source = "git+https://github.com/Mesh-LLM/mesh-llm.git?rev=8d03dea45#8d03dea4555cbb1ac7cdfce7b9fe1a284f55fb76"
+dependencies = [
+ "anyhow",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "skippy-protocol"
+version = "0.78.0"
+source = "git+https://github.com/Mesh-LLM/mesh-llm.git?rev=8d03dea45#8d03dea4555cbb1ac7cdfce7b9fe1a284f55fb76"
+dependencies = [
+ "prost",
+ "prost-build",
+ "protoc-bin-vendored",
+ "serde",
+ "skippy-tokenizer",
+]
+
+[[package]]
+name = "skippy-tokenizer"
+version = "0.78.0"
+source = "git+https://github.com/Mesh-LLM/mesh-llm.git?rev=8d03dea45#8d03dea4555cbb1ac7cdfce7b9fe1a284f55fb76"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "slab"
@@ -3287,6 +3381,58 @@ dependencies = [
 ]
 
 [[package]]
+name = "toml"
+version = "1.2.3+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073"
+dependencies = [
+ "indexmap",
+ "serde_core",
+ "serde_spanned",
+ "toml_datetime",
+ "toml_parser",
+ "toml_writer",
+ "winnow",
+]
+
+[[package]]
+name = "toml_datetime"
+version = "1.1.3+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
+name = "toml_edit"
+version = "0.25.21+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "88497dab46de5bf343ec66b05c251e48c6213f3e9170c70a70a823f7abe886a4"
+dependencies = [
+ "indexmap",
+ "toml_datetime",
+ "toml_parser",
+ "toml_writer",
+ "winnow",
+]
+
+[[package]]
+name = "toml_parser"
+version = "1.1.7+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
+dependencies = [
+ "winnow",
+]
+
+[[package]]
+name = "toml_writer"
+version = "1.2.0+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
 name = "tower"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3399,9 +3545,9 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "typed-path"
-version = "0.12.3"
+version = "0.12.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e28f89b80c87b8fb0cf04ab448d5dd0dd0ade2f8891bae878de66a75a28600e"
+checksum = "54ec2755506471f54baf5e4bb5499d8e510cc1caf271270e778a736bd2d7336c"
 
 [[package]]
 name = "typenum"
@@ -3771,6 +3917,15 @@ name = "windows_x86_64_msvc"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+
+[[package]]
+name = "winnow"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "writeable"
