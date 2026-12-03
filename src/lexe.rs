@@ -9,18 +9,24 @@ use std::sync::Arc;
 use anyhow::{Context, Result, ensure};
 use async_trait::async_trait;
 use fs2::FileExt;
+use lexe::bitcoin;
 use lexe::config::WalletEnvConfig;
 use lexe::types::auth::{CredentialsRef, RootSeed};
 use lexe::types::bitcoin::Amount;
-use lexe::types::command::CreateInvoiceRequest;
-use lexe::types::payment::{Payment, PaymentDirection, PaymentFilter, PaymentHash, PaymentKind};
+use lexe::types::command::{CreateInvoiceRequest, PayOnchainRequest};
+use lexe::types::payment::{
+    ClientPaymentId, Payment, PaymentDirection, PaymentFilter, PaymentHash, PaymentKind,
+};
+use lexe::util::ByteArray;
 use lexe::wallet::LexeWallet;
 use lexe_api_core::def::UserNodeRunApi;
 use lexe_api_core::models::command::{PayInvoicePreflightRequest, PayInvoiceRequest};
 
 use mesh_llm_wallet::contract::WalletIdentity;
 use mesh_llm_wallet::invoice::Invoice;
-use mesh_llm_wallet::provider::{Balance, PayError, PaymentStatus, Transaction, WalletProvider};
+use mesh_llm_wallet::provider::{
+    Balance, OnchainPayment, PayError, PaymentStatus, Transaction, WalletProvider,
+};
 
 use self::watcher::PaymentWatcher;
 
@@ -127,6 +133,11 @@ impl LexeProvider {
             status_msg: Some(payment.status_msg),
             created_at_ms: payment.created_at.to_millis(),
             settled_at_ms: payment.finalized_at.map(|time| time.to_millis()),
+            // `to_hex`, because the preimage's `Display` is redacted.
+            preimage: payment
+                .preimage
+                .filter(|_| status == PaymentStatus::Succeeded)
+                .map(|preimage| preimage.to_hex()),
         }
     }
 }
@@ -344,6 +355,70 @@ impl WalletProvider for LexeProvider {
         })
         .await
     }
+
+    async fn onchain_address(&self) -> Result<String> {
+        let response = self
+            .wallet
+            .get_next_unused_address()
+            .await
+            .map_err(|_| anyhow::anyhow!("Lexe address request failed"))?;
+        Ok(response
+            .address
+            .require_network(bitcoin::Network::Bitcoin)
+            .context("Lexe returned a non-mainnet address")?
+            .to_string())
+    }
+
+    async fn pay_onchain(
+        &self,
+        payment_id: &str,
+        address: &str,
+        amount_sat: u64,
+    ) -> Result<OnchainPayment, PayError> {
+        let request =
+            onchain_request(payment_id, address, amount_sat).map_err(PayError::NotSubmitted)?;
+        // No preflight: after an earlier attempt sent this payment, the
+        // spent balance would fail it and misreport the payment as unsent.
+        // A repeated ID returns the existing payment instead.
+        let payment = self.wallet.pay_onchain(request).await.map_err(|_| {
+            PayError::Uncertain(anyhow::anyhow!(
+                "Lexe on-chain payment outcome uncertain; retry with the same payment ID"
+            ))
+        })?;
+        if payment.status == lexe::types::payment::PaymentStatus::Failed {
+            // Lexe does not say whether a failed send ever reached the network.
+            return Err(PayError::Uncertain(anyhow::anyhow!(
+                "Lexe reports the on-chain payment failed: {}",
+                payment.status_msg
+            )));
+        }
+        Ok(OnchainPayment {
+            txid: payment.txid.map(|txid| txid.to_string()),
+        })
+    }
+}
+
+/// Everything checked before Lexe is asked, so a bad request sends nothing.
+fn onchain_request(payment_id: &str, address: &str, amount_sat: u64) -> Result<PayOnchainRequest> {
+    let client_payment_id: ClientPaymentId = payment_id
+        .parse()
+        .ok()
+        .context("payment ID must be 32 bytes of hex")?;
+    let address: bitcoin::Address<bitcoin::address::NetworkUnchecked> =
+        address.parse().context("invalid bitcoin address")?;
+    // The wallet is a mainnet wallet; an address for another network is refused.
+    address
+        .clone()
+        .require_network(bitcoin::Network::Bitcoin)
+        .context("address is not for mainnet")?;
+    ensure!(amount_sat > 0, "on-chain amount must be positive");
+    Ok(PayOnchainRequest {
+        address,
+        amount: Amount::try_from_sats_u64(amount_sat).context("on-chain amount out of range")?,
+        priority: None,
+        client_payment_id: Some(client_payment_id),
+        personal_note: Some("mesh-llm bond".into()),
+    })
 }
 
 impl LexeProvider {
@@ -397,6 +472,19 @@ fn is_claiming_status(status_msg: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn on_chain_requests_are_checked_before_lexe_is_asked() {
+        let id = "ab".repeat(32);
+        let mainnet = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+        let request = super::onchain_request(&id, mainnet, 50_000).unwrap();
+        assert_eq!(request.amount.sats_u64(), 50_000);
+        assert_eq!(request.client_payment_id.unwrap().to_string(), id);
+        let testnet = "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx";
+        assert!(super::onchain_request(&id, testnet, 50_000).is_err());
+        assert!(super::onchain_request("short", mainnet, 50_000).is_err());
+        assert!(super::onchain_request(&id, mainnet, 0).is_err());
+    }
+
     #[test]
     fn claiming_is_normalized_from_the_display_status_only_for_pending_inbound() {
         assert!(super::is_claiming_status("claiming"));
