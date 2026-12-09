@@ -1,0 +1,109 @@
+---
+title: Architecture
+description: How the host launches the plugin, what happens on wallet open, and how payments are watched.
+---
+
+# Architecture
+
+The crate is small — one thin binary, a backend module, and a payment
+watcher. The repository `README.md` and the Rust sources stay the source of
+record; this page summarizes them.
+
+## Process model
+
+The host's plugin manager launches the `lexe-wallet` executable and supplies
+`MESH_LLM_PLUGIN_NAME`, `MESH_LLM_PLUGIN_ENDPOINT` and the transport.
+`src/main.rs` refuses to run any other way ("Launch this executable through
+mesh-llm plugins, not directly") and calls `run_plugin(name)`, which serves
+the `wallet.v1` capability over the plugin protocol via
+`PluginRuntime::run(wallet_plugin(name, VERSION, LexeBackend))` until the
+host closes the connection. The plugin advertises `wallet.v1`, not MCP
+payment tools and no HTTP bindings.
+
+The plugin name is `lexe-wallet`; the wallet **provider** reported in the
+identity is `lexe`. The identity the host pins is the Lexe user public key,
+derived from the seed and stable for the life of the wallet, with network
+`mainnet`.
+
+## Wallet open
+
+`LexeProvider::open(directory)` in `src/lexe.rs` — the only module that
+depends on Lexe SDK types — does, in order:
+
+1. Create the host-supplied directory (`payments/wallets/lexe-wallet/`) and
+   restrict it to mode `0700` on Unix.
+2. Take an **exclusive** `fs2` lock on `wallet.lock`, failing with "wallet is
+   already open; use the running node's wallet API". Lexe's local cache is
+   not a multiprocess ledger, so CLI clients must use the running node's API
+   while it owns this lock.
+3. Load `seedphrase.txt`, or generate a new seed and **persist and sync it
+   before any provisioning side effect**. On every open the seed's `0600`
+   permissions are re-asserted, so a seed restored with looser permissions is
+   tightened rather than trusted.
+4. Provision through the Lexe SDK. Signup is idempotent, including recovery
+   after a crash between seed persistence and provisioning.
+5. Return the provider plus the identity for the host's pin.
+
+Installation and startup never provision a wallet; the first host
+`wallet_open` request does. A wrong or empty directory can provision a new
+wallet before the host compares its identity with the pin — see
+[State and Safety](/safety/).
+
+## Payment watching
+
+`src/lexe/watcher.rs` tracks payments by hash through the SDK's update feed:
+
+- The SDK caches payments by created index, so the watcher records each
+  payment's index to serve lookups by hash; waiters subscribe by hash.
+- While anyone waits, a single task polls the feed, holding an exclusive
+  cursor across each read so updates apply in order.
+- Cadence is 250 ms during a 10-second fast window after a new waiter or
+  update, then doubles up to a 4-second maximum.
+- Both feed methods ask Lexe's gateway first and only fall back to the user
+  node when the local cache is behind, which keeps polling cheap and within
+  Lexe's rate limits.
+
+The plugin has no ledger or budget policy: the host owns policy, budgets and
+recovery.
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `plugin.toml` | Plugin manifest: name `lexe-wallet`, version. |
+| `src/main.rs` | Thin launcher; requires the host-supplied plugin name. |
+| `src/lib.rs` | `WalletBackend` wiring and the `wallet.v1` server loop. |
+| `src/lexe.rs` | The Lexe-backed `WalletProvider`: open, lock, seed, payments. |
+| `src/lexe/watcher.rs` | Payment tracking by hash over the SDK update feed. |
+| `tests/installed_process.rs` | Real installer and protocol fixture (Unix). |
+| `scripts/package.py` | Packages the native archive, checksum sidecar included. |
+| `scripts/release.py` | All-platform verification and release publication. |
+| `justfile` | `check`, `test`, `build`, `package`, `clean`. |
+| `.github/workflows/release.yml` | Six-target native release builds. |
+
+## Integration evidence
+
+On Unix, the full test suite builds an archive containing the real plugin
+executable, installs it with mesh's `install_plugin_archive` into a temporary
+store, and launches the installed executable against a protocol host fixture.
+It verifies `wallet.v1` negotiation, that no MCP payment tools or HTTP
+bindings are advertised, a structured `not_open` before a wallet is opened,
+forced process death and restart, and clean shutdown.
+
+It never sends `wallet_open` or contacts Lexe services, so it does not prove
+wallet-open behavior, cross-process locking, post-submission recovery, or
+Windows packaging/transport. Contract compatibility with newer host revisions
+still requires explicit validation. Automated tests use synthetic data and
+must not provision wallets or move money.
+
+## Provenance and licensing
+
+The backend and watcher were extracted from
+[Mesh-LLM/mesh-llm](https://github.com/Mesh-LLM/mesh-llm) at
+`2129f4bb19862dfb425d27eaf9230cae90dbb850` (`crates/mesh-wallet-lexe`). The
+shared protocol crates are pinned to mesh source commit
+`51fd00a99806afa1bc1db0abbedc5d0702c9900b`, and the Lexe SDK is pinned to
+0.1.24. Git dependencies require fetching the mesh repository; registry
+publication of this crate is not currently supported. The extracted code is
+distributed under Apache-2.0, selected from upstream's `MIT OR Apache-2.0`
+declaration.

@@ -1,0 +1,58 @@
+---
+title: Wallet Commands
+description: Every mesh-llm wallet subcommand this plugin serves, with options and defaults.
+---
+
+# Wallet command reference
+
+The wallet has no command-line interface of its own. All commands below are
+`mesh-llm client` subcommands that run against **the running node's
+management API**; the node forwards them over the `wallet.v1` capability to
+the `lexe-wallet` plugin. Wallet-dependent commands therefore require the
+running node, and `--port` is its **management port, not the OpenAI port**.
+
+These are the commands, options and defaults documented in the repository
+[README](https://github.com/Mesh-LLM/lexe-wallet-plugin/blob/main/README.md),
+which stays the source of record. Behavioral claims must match it; this page
+mirrors it and never overrides it.
+
+## Invocation
+
+```sh
+CONFIG="/absolute/path/payer/config.toml" # existing, selected config
+mesh-llm --config "$CONFIG" wallet --port 3131 <command> [options]
+```
+
+An explicit `--config` checks that the node's API is using the intended
+payment directory (`/absolute/path/payer/payments/`). Keep the same config
+path on the node and all wallet commands.
+
+## Commands
+
+| Command | Purpose | Notes |
+| --- | --- | --- |
+| `policy` | Show the current spending mode. | Also sets the mode when combined with `--mode`. |
+| `policy --mode automatic --daily-budget-sats N` | Authorize automatic paid inference within a daily budget of `N` sats. | Optional explicit opt-in. |
+| `policy --mode free-only` | Disable new automatic inference spending. | The default on a fresh profile. |
+| `get-balance` | Show the wallet balance. | Can trigger a wallet provision on a fresh directory — read the [state checks](/safety/) first. |
+| `fund-wallet --amount-sats N` | Create an invoice of `N` sats to pay from another wallet. | **Does not authorize inference spending.** 1 sat = 1,000 msat. |
+| `get-transactions --limit N` | List recent transactions. | The README example uses `--limit 20`. |
+| `send 'lnbc...' --max-fee-msat M` | Pay a Lightning invoice. | Separately authorizes payment. Amount-less invoices additionally require `--amount-msat AMOUNT`. |
+
+## Defaults and behaviors
+
+- A fresh profile is **free-only**: no automatic paid inference until you
+  explicitly opt in with `policy --mode automatic --daily-budget-sats N`.
+- The policy **persists across restarts**; you opt in once per profile.
+- Funding never implies spending authorization; installation never implies it
+  either.
+- After a possibly submitted payment, errors remain uncertain: recovery uses
+  the payment hash, and a send is never blindly retried. Replace an invoice
+  only when ready to pay it.
+- Wallet commands talk to the running node; the OpenAI-compatible endpoint is
+  a different port.
+
+Where the exact commands come from: the plugin implements the host's
+`wallet.v1` contract — see
+[Architecture](/architecture/) and the upstream sources pinned at
+`51fd00a99806afa1bc1db0abbedc5d0702c9900b`.

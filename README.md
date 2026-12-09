@@ -173,3 +173,8 @@ The current host supplies `payments/wallets/lexe-wallet/`; the historical
 `payments/lexe/` path is not a default for new profiles. Directory preservation
 for an already matching external-wallet pin is distinct from switching a former
 built-in provider pin; neither is a reason to change recovery material.
+
+The same guidance is published as a browsable site in
+[docs-site](docs-site/), built with Nextra and Pagefind. From `docs-site/`,
+`npm run dev` serves it locally and `npm run build` produces the static
+output in `out/`.

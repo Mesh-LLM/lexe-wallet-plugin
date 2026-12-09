@@ -1,0 +1,75 @@
+---
+title: State and Safety
+description: Wallet directories, provider pins, recovery material, and what to do when something does not match.
+---
+
+# State, pins and recovery
+
+This page condenses the "State and safety" section of the repository
+[README](https://github.com/Mesh-LLM/lexe-wallet-plugin/blob/main/README.md),
+which stays the source of record. The short version: **the host supplies the
+wallet directory, keep pins and recovery material untouched, and stop on any
+mismatch.** Opening the wallet can provision a mainnet wallet and sending
+moves real money.
+
+## What commonly goes wrong
+
+- **Old pins do not adopt automatically.** Existing wallets pinned to the
+  previous built-in provider **`wallet-lexe`** will not open with
+  `lexe-wallet`: the provider name differs even if the seed format is the
+  same. Installing this plugin is not a migration for those profiles, and no
+  migration tooling is implemented by the repository README.
+- **A wrong or empty directory can provision a new wallet** before the host
+  compares its identity with the pin. Verify state before the first wallet
+  operation — even `get-balance` can trigger an open.
+- **Two wallet providers, one profile.** Do not enable two wallet providers
+  for the same profile, and never use `wallet unpin` as an adoption shortcut.
+- **Uncertain sends.** After a possibly submitted payment, errors remain
+  uncertain; recovery uses the payment hash and a send is never blindly
+  retried.
+
+## Checks before the first wallet operation
+
+For a profile already pinned to **`lexe-wallet`** (the external plugin):
+
+1. Stop that profile's node and wallet writer.
+2. Privately back up the config and the entire `payments/` directory —
+   ledger, SQLite sidecars, pin and wallet material. Keep the existing pin
+   and ledger unchanged.
+3. Use `payments/wallets/lexe-wallet/` if it already exists. That is the
+   directory the current host supplies; the historical `payments/lexe/` path
+   is not a default for new profiles.
+4. If the same external-wallet profile still stores its wallet in
+   `payments/lexe/`, move that whole wallet directory to the current
+   destination **only while stopped** and **only if the destination does not
+   exist**. Do not merge two directories.
+5. Verify the expected recovery files and private permissions **before**
+   opening it.
+
+## Stop and resolve when…
+
+- Both `payments/lexe/` and `payments/wallets/lexe-wallet/` exist.
+- The pin is absent, or its identity/provider is unexpected.
+
+Do not delete or rewrite a provider pin to bypass identity checking. Restart
+with the same config, verify known history, balance, policy and pending
+records, and stop on any mismatch rather than funding an unexpected empty
+wallet.
+
+## Recovery material
+
+- The backend retains its directory lock and protects the plaintext recovery
+  seed with Unix permissions (the seed is re-tightened to `0600` on every
+  open). Windows permissions need platform validation.
+- Back up the seed securely. Never put it in plugin packages, logs or
+  repositories.
+- Plugin removal must not remove host wallet state.
+- A plugin process is trusted local code, not a sandbox.
+
+## Build and test safety
+
+`just check`, `just test`, and the release workflow never provision wallets,
+move funds, contact live wallet services, or access OS credential stores —
+tests use synthetic data. Live validation requires explicit authorization and
+isolated state; see [Releasing](/releasing/). Run `just clean` when
+verification is finished.
