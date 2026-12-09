@@ -82,6 +82,7 @@ async fn verify_unopened(stream: &mut LocalStream) {
             host_version: "test".into(),
             host_info_json: "{}".into(),
             mesh_visibility: proto::MeshVisibility::Private.into(),
+            ..Default::default()
         }),
     )
     .await;
@@ -103,6 +104,7 @@ async fn verify_unopened(stream: &mut LocalStream) {
             kind: 1,
             service_name: "wallet_balance".into(),
             input_json: "{}".into(),
+            ..Default::default()
         }),
     )
     .await;

@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use mesh_llm_plugin::PluginRuntime;
 use mesh_llm_wallet::backend::{OpenedWallet, WalletBackend};
 use mesh_llm_wallet::plugin_server::wallet_plugin;
+use mesh_llm_wallet::provider::WalletProvider;
 
 /// Plugin name the host launches this implementation under.
 pub const PLUGIN_NAME: &str = "lexe-wallet";
@@ -29,6 +30,7 @@ impl WalletBackend for LexeBackend {
         let opened = lexe::LexeProvider::open(directory).await?;
         Ok(OpenedWallet {
             identity: opened.identity,
+            features: opened.provider.features(),
             provider: Arc::new(opened.provider),
             created: opened.created,
         })
